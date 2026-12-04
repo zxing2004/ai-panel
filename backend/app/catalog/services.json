@@ -1,0 +1,677 @@
+{
+  "version": "1.0",
+  "updated": "2026-12-03",
+  "services": [
+    {
+      "id": "ollama",
+      "name": "ollama",
+      "category": "llm",
+      "class": "resident",
+      "description": "本地大模型运行时，常驻显存保活",
+      "port": 11434,
+      "web_path": "",
+      "priority": 10,
+      "resources": {
+        "vram_peak_gb": 10.0,
+        "ram_gb": 2.0,
+        "disk_gb": 12.0,
+        "cpu_cores": 2
+      },
+      "install": {
+        "native": {
+          "type": "script",
+          "steps": [
+            "curl -fsSL https://ollama.com/install.sh | sh"
+          ]
+        },
+        "docker": {
+          "image": "ollama/ollama:latest",
+          "args": [
+            "-p 11434:11434",
+            "-v ollama:/root/.ollama",
+            "--device=/dev/kfd",
+            "--device=/dev/dri"
+          ]
+        }
+      },
+      "notes": "本机已安装，systemd 托管，GPU 已通过 rocm_v7_2 识别"
+    },
+    {
+      "id": "open-webui",
+      "name": "Open WebUI",
+      "category": "ui",
+      "class": "resident",
+      "description": "LLM 对话前端，支持多模型切换",
+      "port": 8080,
+      "web_path": "/",
+      "priority": 9,
+      "resources": {
+        "vram_peak_gb": 0.3,
+        "ram_gb": 1.5,
+        "disk_gb": 3.0,
+        "cpu_cores": 1
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "open-webui"
+        },
+        "docker": {
+          "image": "ghcr.io/open-webui/open-webui:main",
+          "args": [
+            "-p 8080:8080",
+            "-e OLLAMA_BASE_URL=http://host.docker.internal:11434"
+          ]
+        }
+      },
+      "notes": "启动需注入 HF_ENDPOINT，否则嵌入模型下载会挂死"
+    },
+    {
+      "id": "agent-lite",
+      "name": "Agent 框架（轻量）",
+      "category": "agent",
+      "class": "resident",
+      "description": "工具调用编排层，LLM 走外部 API 或 ollama，自身不驻留模型",
+      "port": 5001,
+      "web_path": "/",
+      "priority": 8,
+      "resources": {
+        "vram_peak_gb": 0.0,
+        "ram_gb": 2.0,
+        "disk_gb": 5.0,
+        "cpu_cores": 2
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "dify-api"
+        },
+        "docker": {
+          "image": "langgenius/dify-api:latest",
+          "args": [
+            "-p 5001:5001"
+          ]
+        }
+      },
+      "notes": "常驻型。若 LLM 指向本地 ollama，显存压力记在 ollama 上，此处不重复计入"
+    },
+    {
+      "id": "agent-local",
+      "name": "Agent 运行时（本地模型）",
+      "category": "agent",
+      "class": "resident",
+      "description": "自带本地 LLM 的 Agent，含规划、工具调用与反思循环",
+      "port": 5001,
+      "web_path": "/",
+      "priority": 8,
+      "depends_on": [
+        "ollama"
+      ],
+      "resources": {
+        "vram_peak_gb": 10.0,
+        "ram_gb": 5.0,
+        "disk_gb": 14.0,
+        "cpu_cores": 4
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "openhands-ai"
+        },
+        "docker": {
+          "image": "docker.all-hands.dev/all-hands-ai/openhands:latest",
+          "args": [
+            "-p 3000:3000",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "常驻型，显存与 ollama 高度重叠，二者不应重复计数（见 depends_on 去重逻辑）"
+    },
+    {
+      "id": "agent-rag",
+      "name": "Agent 知识库（RAG）",
+      "category": "agent",
+      "class": "resident",
+      "description": "向量检索 + 重排序，为 Agent 提供长期记忆与文档问答",
+      "port": 6333,
+      "web_path": "",
+      "priority": 7,
+      "resources": {
+        "vram_peak_gb": 2.0,
+        "ram_gb": 3.0,
+        "disk_gb": 6.0,
+        "cpu_cores": 2
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "qdrant-client"
+        },
+        "docker": {
+          "image": "qdrant/qdrant:latest",
+          "args": [
+            "-p 6333:6333",
+            "-v qdrant:/qdrant/storage"
+          ]
+        }
+      },
+      "notes": "常驻型。embedding 与 rerank 模型常驻，约占 2G 显存"
+    },
+    {
+      "id": "agent-coder",
+      "name": "Agent 编码助手",
+      "category": "agent",
+      "class": "resident",
+      "description": "代码理解与多文件编辑 Agent，重工具链、轻模型",
+      "port": 3000,
+      "web_path": "/",
+      "priority": 6,
+      "resources": {
+        "vram_peak_gb": 0.0,
+        "ram_gb": 4.0,
+        "disk_gb": 10.0,
+        "cpu_cores": 6
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "openhands-ai"
+        },
+        "docker": {
+          "image": "docker.all-hands.dev/all-hands-ai/openhands:latest",
+          "args": [
+            "-p 3000:3000"
+          ]
+        }
+      },
+      "notes": "常驻型。CPU 占用偏高（索引与沙箱），显存依赖后端 LLM"
+    },
+    {
+      "id": "comfyui-sdxl",
+      "name": "ComfyUI + SDXL",
+      "category": "image",
+      "class": "on_demand",
+      "description": "节点式图像生成，SDXL 1.0 基座",
+      "port": 8188,
+      "web_path": "/",
+      "priority": 9,
+      "resources": {
+        "vram_peak_gb": 10.0,
+        "ram_gb": 6.0,
+        "disk_gb": 32.0,
+        "cpu_cores": 2
+      },
+      "perf": {
+        "benchmark": "1024×1024 / 20 steps",
+        "measured": "24.0s"
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/comfyanonymous/ComfyUI.git",
+          "python": "3.12"
+        },
+        "docker": {
+          "image": "ghcr.io/ai-dock/comfyui:latest",
+          "args": [
+            "-p 8188:8188",
+            "--device=/dev/kfd",
+            "--device=/dev/dri",
+            "--group-add=keep-groups"
+          ]
+        }
+      },
+      "notes": "本机已装并实测通过"
+    },
+    {
+      "id": "comfyui-flux",
+      "name": "ComfyUI + FLUX.1-schnell",
+      "category": "image",
+      "class": "on_demand",
+      "description": "高质量文生图，需量化以适配 16G 显存",
+      "port": 8188,
+      "web_path": "/",
+      "priority": 7,
+      "resources": {
+        "vram_peak_gb": 12.0,
+        "ram_gb": 8.0,
+        "disk_gb": 20.0,
+        "cpu_cores": 2
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/comfyanonymous/ComfyUI.git"
+        },
+        "docker": {
+          "image": "ghcr.io/ai-dock/comfyui:latest",
+          "args": [
+            "-p 8188:8188",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "建议 GGUF-Q4（约 9G），fp8 版会逼近 15G"
+    },
+    {
+      "id": "whisper",
+      "name": "Whisper large-v3-turbo",
+      "category": "speech",
+      "class": "on_demand",
+      "description": "语音转写，10.2 倍实时",
+      "port": 0,
+      "web_path": "",
+      "priority": 8,
+      "resources": {
+        "vram_peak_gb": 1.5,
+        "ram_gb": 2.0,
+        "disk_gb": 3.0,
+        "cpu_cores": 2
+      },
+      "perf": {
+        "benchmark": "6.8s 音频转写",
+        "measured": "0.67s (10.2×实时)"
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "transformers accelerate soundfile"
+        },
+        "docker": {
+          "image": "onerahmet/openai-whisper-asr-webservice:latest",
+          "args": [
+            "-p 9000:9000"
+          ]
+        }
+      },
+      "notes": "不可用 faster-whisper：CTranslate2 无 ROCm 后端"
+    },
+    {
+      "id": "kokoro-tts",
+      "name": "Kokoro TTS",
+      "category": "speech",
+      "class": "on_demand",
+      "description": "轻量语音合成，82M 参数",
+      "port": 0,
+      "web_path": "",
+      "priority": 7,
+      "resources": {
+        "vram_peak_gb": 1.0,
+        "ram_gb": 1.5,
+        "disk_gb": 1.0,
+        "cpu_cores": 1
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "kokoro>=0.9.2 misaki[zh]"
+        },
+        "docker": {
+          "image": "ghcr.io/remsky/kokoro-fastapi-gpu:latest",
+          "args": [
+            "-p 8880:8880",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "需 CPATH 指向 ROCm 头文件目录，否则 MIOpen 编译失败"
+    },
+    {
+      "id": "musicgen",
+      "name": "MusicGen-medium",
+      "category": "music",
+      "class": "on_demand",
+      "description": "器乐片段生成，1.5B 参数",
+      "port": 0,
+      "web_path": "",
+      "priority": 6,
+      "resources": {
+        "vram_peak_gb": 6.0,
+        "ram_gb": 4.0,
+        "disk_gb": 7.0,
+        "cpu_cores": 2
+      },
+      "perf": {
+        "benchmark": "10s 音频",
+        "measured": "44.7s"
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "transformers diffusers"
+        },
+        "docker": {
+          "image": "ghcr.io/ai-dock/comfyui:latest",
+          "args": [
+            "-p 8188:8188",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "本机已装并实测通过"
+    },
+    {
+      "id": "ace-step",
+      "name": "ACE-Step 3.5B",
+      "category": "music",
+      "class": "on_demand",
+      "description": "完整歌曲生成，中文人声支持好",
+      "port": 7860,
+      "web_path": "/",
+      "priority": 6,
+      "resources": {
+        "vram_peak_gb": 13.0,
+        "ram_gb": 6.0,
+        "disk_gb": 9.0,
+        "cpu_cores": 4
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/ace-step/ACE-Step.git"
+        },
+        "docker": {
+          "image": "ghcr.io/ace-step/ace-step:latest",
+          "args": [
+            "-p 7860:7860",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "对 diffusers 版本敏感，建议独立 venv 锁版本"
+    },
+    {
+      "id": "ltx-video",
+      "name": "LTX-Video 2B",
+      "category": "video",
+      "class": "on_demand",
+      "description": "文生视频，16G 显存下最快的方案",
+      "port": 8188,
+      "web_path": "/",
+      "priority": 7,
+      "resources": {
+        "vram_peak_gb": 9.0,
+        "ram_gb": 8.0,
+        "disk_gb": 20.0,
+        "cpu_cores": 3
+      },
+      "perf": {
+        "benchmark": "384×256 / 33 帧",
+        "measured": "85.3s, 峰值 8.96G"
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "diffusers"
+        },
+        "docker": {
+          "image": "ghcr.io/ai-dock/comfyui:latest",
+          "args": [
+            "-p 8188:8188",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "必须开 cpu_offload + vae tiling，否则 VAE 解码 OOM"
+    },
+    {
+      "id": "wan-video",
+      "name": "Wan2.1-T2V-1.3B",
+      "category": "video",
+      "class": "on_demand",
+      "description": "文生视频，中文场景表现较好",
+      "port": 8188,
+      "web_path": "/",
+      "priority": 5,
+      "resources": {
+        "vram_peak_gb": 12.0,
+        "ram_gb": 6.0,
+        "disk_gb": 7.0,
+        "cpu_cores": 3
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/Wan-Video/Wan2.1.git"
+        },
+        "docker": {
+          "image": "ghcr.io/ai-dock/comfyui:latest",
+          "args": [
+            "-p 8188:8188",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "峰值逼近 16G 上限，需先停常驻服务"
+    },
+    {
+      "id": "sd-webui",
+      "name": "Stable Diffusion WebUI (A1111)",
+      "category": "image",
+      "class": "on_demand",
+      "description": "经典图像生成界面，插件生态成熟",
+      "port": 7860,
+      "web_path": "/",
+      "priority": 4,
+      "resources": {
+        "vram_peak_gb": 11.0,
+        "ram_gb": 5.0,
+        "disk_gb": 25.0,
+        "cpu_cores": 2
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/AUTOMATIC1111/stable-diffusion-webui.git"
+        },
+        "docker": {
+          "image": "ghcr.io/ai-dock/stable-diffusion-webui:latest",
+          "args": [
+            "-p 7860:7860",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "功能与 ComfyUI 重叠，二者择一即可"
+    },
+    {
+      "id": "llama-server",
+      "name": "llama.cpp Server (GGUF)",
+      "category": "llm",
+      "class": "on_demand",
+      "description": "GGUF 量化推理，显存与 offload 可精细控制",
+      "port": 8081,
+      "web_path": "/",
+      "priority": 9,
+      "resources": {
+        "vram_peak_gb": 12.0,
+        "ram_gb": 4.0,
+        "disk_gb": 8.0,
+        "cpu_cores": 4
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/ggml-org/llama.cpp.git"
+        },
+        "docker": {
+          "image": "ghcr.io/ggml-org/llama.cpp:server-rocm",
+          "args": [
+            "-p",
+            "8081:8081",
+            "--device=/dev/kfd",
+            "--device=/dev/dri",
+            "--group-add=keep-groups"
+          ]
+        }
+      },
+      "notes": "ROCm 镜像需验证 gfx1200 支持；相比 ollama 可逐层 offload，16G 卡上跑 32B-Q4 更可控"
+    },
+    {
+      "id": "searxng",
+      "name": "SearXNG",
+      "category": "search",
+      "class": "resident",
+      "description": "私有元搜索引擎，为 Agent 提供联网检索能力",
+      "port": 8088,
+      "web_path": "/",
+      "priority": 7,
+      "resources": {
+        "vram_peak_gb": 0.0,
+        "ram_gb": 1.0,
+        "disk_gb": 1.0,
+        "cpu_cores": 2
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/searxng/searxng.git"
+        },
+        "docker": {
+          "image": "docker.io/searxng/searxng:latest",
+          "args": [
+            "-p",
+            "8088:8080",
+            "-e",
+            "BASE_URL=http://localhost:8088/"
+          ]
+        }
+      },
+      "notes": "常驻型，几乎不吃显存；Agent 需要实时信息时必备，避免直连外部搜索 API"
+    },
+    {
+      "id": "nginx-proxy-manager",
+      "name": "Nginx Proxy Manager",
+      "category": "infra",
+      "class": "resident",
+      "description": "反向代理与 TLS 证书管理，统一多服务入口",
+      "port": 81,
+      "web_path": "/",
+      "priority": 8,
+      "resources": {
+        "vram_peak_gb": 0.0,
+        "ram_gb": 0.5,
+        "disk_gb": 2.0,
+        "cpu_cores": 1
+      },
+      "install": {
+        "native": {
+          "type": "script",
+          "steps": [
+            "见 Docker 方式，建议直接容器部署"
+          ]
+        },
+        "docker": {
+          "image": "docker.io/jc21/nginx-proxy-manager:latest",
+          "args": [
+            "-p",
+            "80:80",
+            "-p",
+            "443:443",
+            "-p",
+            "81:81",
+            "-v",
+            "npm_data:/data",
+            "-v",
+            "npm_letsencrypt:/etc/letsencrypt"
+          ]
+        }
+      },
+      "notes": "面板本身绑 8090 且以 root 运行，对外暴露前应经此反代加 HTTPS，不建议直接开放"
+    },
+    {
+      "id": "gpt-sovits",
+      "name": "GPT-SoVITS",
+      "category": "speech",
+      "class": "on_demand",
+      "description": "中文音色克隆，少量样本即可复刻音色",
+      "port": 9880,
+      "web_path": "/",
+      "priority": 7,
+      "resources": {
+        "vram_peak_gb": 6.0,
+        "ram_gb": 4.0,
+        "disk_gb": 12.0,
+        "cpu_cores": 4
+      },
+      "install": {
+        "native": {
+          "type": "git",
+          "repo": "https://github.com/RVC-Boss/GPT-SoVITS.git"
+        },
+        "docker": {
+          "image": "docker.io/xxxxrt/gpt-sovits:latest",
+          "args": [
+            "-p",
+            "9880:9880",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "含训练/微调流程，非纯推理；依赖 torch 版本较敏感，建议独立虚拟环境"
+    },
+    {
+      "id": "demucs",
+      "name": "Demucs (人声分离)",
+      "category": "music",
+      "class": "on_demand",
+      "description": "人声与伴奏分离，音乐后处理与翻唱预处理",
+      "port": 0,
+      "web_path": "",
+      "priority": 6,
+      "resources": {
+        "vram_peak_gb": 3.0,
+        "ram_gb": 3.0,
+        "disk_gb": 4.0,
+        "cpu_cores": 2
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "demucs"
+        },
+        "docker": {
+          "image": "docker.io/ai-dock/comfyui:latest",
+          "args": [
+            "-p",
+            "8188:8188",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "命令行工具类，无独立端口；生成音乐后分离人声/伴奏的必备环节"
+    },
+    {
+      "id": "cosyvoice2",
+      "name": "CosyVoice2",
+      "category": "speech",
+      "class": "on_demand",
+      "description": "中文语音合成，支持零样本音色克隆",
+      "port": 50000,
+      "web_path": "/",
+      "priority": 7,
+      "resources": {
+        "vram_peak_gb": 4.0,
+        "ram_gb": 4.0,
+        "disk_gb": 10.0,
+        "cpu_cores": 3
+      },
+      "install": {
+        "native": {
+          "type": "pip",
+          "package": "cosyvoice"
+        },
+        "docker": {
+          "image": "docker.io/funasr/cosyvoice:latest",
+          "args": [
+            "-p",
+            "50000:50000",
+            "--device=/dev/kfd"
+          ]
+        }
+      },
+      "notes": "中文自然度优于 Kokoro，3 秒参考音频即可克隆；与 GPT-SoVITS 二选一即可"
+    }
+  ]
+}

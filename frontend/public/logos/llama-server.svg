@@ -1,0 +1,6 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40" width="40" height="40" role="img" aria-label="llama-server">
+  <rect width="40" height="40" rx="12" fill="#0e1210"/>
+  <text x="20" y="20" text-anchor="middle" dominant-baseline="central"
+        font-family="Inter, 'PingFang SC', 'Microsoft YaHei', sans-serif"
+        font-size="10.5" font-weight="600" letter-spacing="0.2" fill="#6bd1a8">LCPP</text>
+</svg>
