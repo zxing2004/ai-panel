@@ -20,6 +20,7 @@ from ..models.installed import InstalledService
 from ..models.task import Task
 from ..models.user import User
 from ..services import installer, systemd
+from ..services.installer import LIBRARY_ONLY
 from ..services.assessment import Catalog, evaluate
 from ..services.runner import runner
 from .auth import current_user, require_admin
@@ -167,7 +168,8 @@ def my_services(request: Request, db: Session = Depends(get_db),
             "port": port,
             "link": _link(request, port, s.get("web_path", "/")),
             "running": running,
-            "state": "running" if running else "stopped",
+            "library_only": sid in LIBRARY_ONLY,
+            "state": "running" if running else ("library" if sid in LIBRARY_ONLY else "stopped"),
             "installed_at": rec.installed_at.isoformat() if rec.installed_at else None,
         })
     items.sort(key=lambda x: (not x["running"], x["name"]))

@@ -1,5 +1,6 @@
 ._*
-docs/
+docs/*
+!docs/images/
 *.pyc
 *.log
 .venv/
