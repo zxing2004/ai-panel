@@ -4,3 +4,4 @@ docs/
 *.log
 .venv/
 *.db
+backend/data/

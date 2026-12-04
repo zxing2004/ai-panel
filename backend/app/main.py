@@ -65,7 +65,7 @@ async def lifespan(app: FastAPI):
 app = FastAPI(
     title="AI 服务整合面板",
     description="面向 Ubuntu Server 的 AI 服务安装、卸载、跳转、资源评估、自检修复与环境调优",
-    version="0.2.0",
+    version="0.3.0",
     lifespan=lifespan,
 )
 
