@@ -42,6 +42,18 @@ async function load() {
   }
   try { src.value = await api.sourcesStatus() } catch { src.value = null }
   try { apt.value = await api.aptStatus() } catch { apt.value = null }
+
+  // 首次访问（无缓存）时自动测一次，避免面板全是"未测速"
+  const domains = Object.values(src.value?.domains || {})
+  const empty = domains.length > 0 && domains.every(d => !d.measured || !d.measured.length)
+  if (empty && !probing.value) {
+    probing.value = true
+    try {
+      await api.sourcesProbeAll()
+      src.value = await api.sourcesStatus()
+    } catch { /* 静默失败，用户可手动重测 */ }
+    finally { probing.value = false }
+  }
 }
 
 async function applyApt() {
@@ -224,12 +236,10 @@ onMounted(load)
             <span class="mono tiny bad" v-else>{{ m.error || '不可用' }}</span>
           </div>
         </div>
+
         <p class="faint tiny">
           切换前完整备份，切换后执行 apt-get update 校验，失败自动回滚。
           当前源不比最优慢 {{ apt.switch_ratio }} 倍以上时不自动切换。
-          <span v-if="apt.vendor && apt.vendor.length">
-            厂商源（{{ apt.vendor.map(v => v.label).join('、') }}）不参与切换。
-          </span>
         </p>
       </div>
 

@@ -91,11 +91,19 @@ def vendor_apply(vendor: str = Query(...), base: str = Query(...),
 
 @router.post("/probe-all")
 def probe_all(force: bool = Query(True), _: User = Depends(require_admin)):
-    """一次性实测全部下载域，供环境配置页「重新测速」。"""
-    out = {}
-    for domain in sources.DOMAINS:
+    """一次性实测全部下载域，供环境配置页「重新测速」。
+
+    各域并发探测：串行时总耗时等于各域超时之和（git 单域即可达 12 秒），
+    并发后收敛到最慢的那个域。
+    """
+    from concurrent.futures import ThreadPoolExecutor
+
+    def probe(domain: str):
         try:
-            out[domain] = sources.measure(domain, force=force)
+            return domain, sources.measure(domain, force=force)
         except Exception as e:
-            out[domain] = [{"ok": False, "error": type(e).__name__}]
+            return domain, [{"ok": False, "error": type(e).__name__}]
+
+    with ThreadPoolExecutor(max_workers=len(sources.DOMAINS)) as pool:
+        out = dict(pool.map(probe, sources.DOMAINS))
     return {"mode": settings.source_mode, "domains": out}
