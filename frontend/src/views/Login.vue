@@ -2,6 +2,7 @@
 import { ref } from 'vue'
 import { useRouter, useRoute } from 'vue-router'
 import { api } from '../api'
+import { loadSession, resetSession } from '../session'
 
 const router = useRouter()
 const route = useRoute()
@@ -19,6 +20,10 @@ async function submit() {
   error.value = ''
   try {
     await api.login(username.value, password.value)
+    // 登录页初次加载时 /me 必然失败，会话会被缓存为“未登录”。
+    // 此处必须清掉缓存再强制拉取，否则后续守卫复用失效状态，管理员会被当成只读。
+    resetSession()
+    await loadSession(true)
     router.push(route.query.next || '/')
   } catch (e) {
     error.value = e.message || '登录失败'
