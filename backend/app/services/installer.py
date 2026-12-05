@@ -231,7 +231,7 @@ def install_native(ctx: Ctx, confirm_script: bool = False) -> dict:
         shell.ensure_dir(settings.apps_dir)
         if (app_dir / ".git").exists():
             ctx.log("仓库已存在，执行 git pull")
-            shell.run(["git", "-C", str(app_dir), "pull", "--ff-only"], log=ctx.log, check=False)
+            _git_pull(ctx, app_dir)
         else:
             _clone_with_fallback(ctx, repo, app_dir)
         ctx.venv_dir = _ensure_venv(ctx)
@@ -282,6 +282,25 @@ def install_docker(ctx: Ctx) -> dict:
 
 
 GIT_CLONE_TIMEOUT = 90
+GIT_PULL_TIMEOUT = 30
+
+
+def _git_pull(ctx: Ctx, app_dir: Path) -> None:
+    """限时拉取。超时不视为失败——沿用现有代码继续安装，避免任务无声挂起。"""
+    try:
+        r = subprocess.run(
+            ["git", "-C", str(app_dir), "pull", "--ff-only"],
+            capture_output=True, text=True, timeout=GIT_PULL_TIMEOUT,
+        )
+        tail = (r.stdout or r.stderr or "").strip().splitlines()[-2:]
+        for line in tail:
+            ctx.log(line)
+        if r.returncode != 0:
+            ctx.log(f"git pull 返回 {r.returncode}，继续使用现有代码")
+    except subprocess.TimeoutExpired:
+        ctx.log(f"git pull 超过 {GIT_PULL_TIMEOUT}s 未完成，跳过更新继续安装")
+    except Exception as e:
+        ctx.log(f"git pull 异常（{type(e).__name__}），继续使用现有代码")
 
 
 def _clone_once(url: str, dest: Path, timeout: int, log) -> int:

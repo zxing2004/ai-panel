@@ -188,6 +188,13 @@ def install_service(service_id: str, body: InstallIn, db: Session = Depends(get_
     if db.query(InstalledService).filter_by(service_id=service_id).first():
         raise HTTPException(409, "该服务已安装，如需重装请先卸载")
 
+    # 同一服务的安装任务不允许并发：并发会争用同一目录与虚拟环境
+    busy = db.query(Task).filter(
+        Task.service_id == service_id, Task.action == "install",
+        Task.status.in_(("pending", "running"))).first()
+    if busy:
+        raise HTTPException(409, f"该服务正在安装中（任务 {busy.id[:8]}），请等待其完成")
+
     if body.method == "docker" and not installer.docker_available():
         raise HTTPException(400, "未检测到 docker，请先在「Docker 环境」完成安装")
 
@@ -239,6 +246,12 @@ def uninstall_service(service_id: str, db: Session = Depends(get_db),
     rec = db.query(InstalledService).filter_by(service_id=service_id).first()
     if not rec:
         raise HTTPException(404, "该服务未安装")
+
+    busy = db.query(Task).filter(
+        Task.service_id == service_id, Task.action.in_(("install", "uninstall")),
+        Task.status.in_(("pending", "running"))).first()
+    if busy:
+        raise HTTPException(409, f"该服务有进行中的任务（{busy.id[:8]}），请等待其完成")
     meta = rec.to_dict()
 
     task = Task(id=str(uuid.uuid4()), service_id=service_id, action="uninstall",
