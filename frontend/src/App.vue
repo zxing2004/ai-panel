@@ -16,6 +16,17 @@ const osTitle = computed(() => {
   return [hostname, os_name, kernel && `kernel ${kernel}`].filter(Boolean).join(' · ')
 })
 
+const runningTasks = ref([])
+
+/** 全局任务指示：有安装任务在跑时，任何页面都能看到进度入口 */
+async function loadRunningTasks() {
+  if (isLogin.value || !session.isAdmin) return
+  try {
+    const d = await api.tasks(20)
+    runningTasks.value = (d.items || []).filter(t => t.status === 'running' || t.status === 'pending')
+  } catch { runningTasks.value = [] }
+}
+
 async function loadSystem() {
   if (isLogin.value) return
   try {
@@ -50,6 +61,8 @@ async function logout() {
 onMounted(async () => {
   await loadSession(true)
   await loadSystem()
+  await loadRunningTasks()
+  setInterval(loadRunningTasks, 4000)
 })
 router.afterEach(async (to) => {
   if (to.meta?.public) return
@@ -95,6 +108,10 @@ router.afterEach(async (to) => {
       <header class="topbar">
         <h1>{{ route.meta.title }}</h1>
         <div class="row">
+          <router-link v-if="runningTasks.length" to="/tasks" class="task-pill">
+            <span class="spin"></span>
+            {{ runningTasks.length }} 个任务进行中
+          </router-link>
           <a v-if="session.isAdmin" class="btn btn-sm" href="/docs" target="_blank" rel="noopener">API 文档</a>
         </div>
       </header>
@@ -156,6 +173,20 @@ router.afterEach(async (to) => {
   background: var(--jade-soft); color: var(--jade);
   display: grid; place-items: center; font-size: 11px; font-weight: 600;
 }
+.task-pill {
+  display: inline-flex; align-items: center; gap: 7px;
+  padding: 5px 12px; border-radius: 999px;
+  background: var(--accent-soft); color: var(--accent-2);
+  font-size: 12.5px; font-weight: 500;
+  border: 1px solid #cfe6dc;
+}
+.spin {
+  width: 9px; height: 9px; border-radius: 50%;
+  border: 1.5px solid var(--accent); border-right-color: transparent;
+  animation: spin .8s linear infinite;
+}
+@keyframes spin { to { transform: rotate(360deg); } }
+
 .logout {
   background: transparent; border-color: #2a352f; color: #9aa79d;
   justify-content: center;

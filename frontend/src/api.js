@@ -58,6 +58,11 @@ export const api = {
   uninstall: (id) => request(`/api/services/${id}/uninstall`, { method: 'POST' }),
   action: (id, action) => request(`/api/services/${id}/action`, { method: 'POST', body: { action } }),
 
+  updates: () => request('/api/updates'),
+  updatesScan: () => request('/api/updates/scan', { method: 'POST' }),
+  upgrade: (id) => request(`/api/updates/${id}/upgrade`, { method: 'POST' }),
+  setAutoUpgrade: (id, enabled) => request(`/api/updates/${id}/auto`, { method: 'PATCH', body: { enabled } }),
+
   tasks: (limit = 20) => request(`/api/tasks?limit=${limit}`),
   task: (id) => request(`/api/tasks/${id}`),
   taskLog: (id, offset = 0) => request(`/api/tasks/${id}/log?offset=${offset}`),

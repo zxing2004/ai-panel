@@ -1,5 +1,5 @@
 <script setup>
-import { computed, onMounted, ref } from 'vue'
+import { computed, onBeforeUnmount, onMounted, ref } from 'vue'
 import { api } from '../api'
 import { session } from '../session'
 import ServiceLogo from '../components/ServiceLogo.vue'
@@ -11,6 +11,8 @@ const error = ref('')
 const toast = ref('')
 const busy = ref('')
 const runnability = ref(null)
+const activeTasks = ref({})      // service_id -> {progress, message, id}
+let pollTimer = null
 
 const filter = ref('')
 const verdictFilter = ref('')
@@ -69,6 +71,33 @@ async function load() {
   } finally {
     loading.value = false
   }
+  await loadTasks()
+}
+
+/** 拉取进行中的安装/卸载任务，用于在卡片上直接反馈进度 */
+async function loadTasks() {
+  try {
+    const d = await api.tasks(50)
+    const map = {}
+    for (const t of (d.items || [])) {
+      if (t.status === 'running' || t.status === 'pending') {
+        map[t.service_id] = { id: t.id, progress: t.progress || 0, action: t.action, message: t.message }
+      }
+    }
+    activeTasks.value = map
+    schedulePoll(Object.keys(map).length > 0)
+  } catch { /* 无任务接口权限时静默 */ }
+}
+
+/** 有任务时才轮询，结束后自动停止 */
+function schedulePoll(active) {
+  if (pollTimer) { clearTimeout(pollTimer); pollTimer = null }
+  if (!active) return
+  pollTimer = setTimeout(async () => {
+    await loadTasks()
+    // 任务结束后刷新卡片列表，让「已安装」状态及时出现
+    if (Object.keys(activeTasks.value).length === 0) await load()
+  }, 2500)
 }
 
 function openInstall(svc) {
@@ -84,7 +113,9 @@ async function doInstall() {
   try {
     const r = await api.install(svc.id, method.value, confirmScript.value)
     dialog.value = null
-    flash(`已提交安装任务 ${r.task_id.slice(0, 8)}，可在任务中心查看进度`)
+    activeTasks.value = { ...activeTasks.value, [svc.id]: { id: r.task_id, progress: 1, action: 'install', message: '已提交' } }
+    schedulePoll(true)
+    flash(`已开始安装 ${svc.name}，可在卡片上查看进度`)
     await load()
   } catch (e) {
     flash('安装失败：' + e.message)
@@ -96,6 +127,7 @@ async function doInstall() {
 const isScriptType = computed(() => dialog.value?.install?.native?.type === 'script')
 
 onMounted(load)
+onBeforeUnmount(() => { if (pollTimer) clearTimeout(pollTimer) })
 </script>
 
 <template>
@@ -183,6 +215,14 @@ onMounted(load)
 
         <p v-if="s.perf" class="svc-perf">{{ s.perf.benchmark }} → {{ s.perf.measured }}</p>
 
+        <div v-if="activeTasks[s.id]" class="svc-progress">
+          <div class="pbar"><i :style="{ width: (activeTasks[s.id].progress || 1) + '%' }"></i></div>
+          <span class="faint tiny">
+            安装中 {{ activeTasks[s.id].progress || 0 }}%
+            · <router-link to="/tasks">查看日志</router-link>
+          </span>
+        </div>
+
         <footer class="svc-actions">
           <template v-if="s.installed">
             <a v-if="s.link" class="btn btn-sm btn-primary" :href="s.link" target="_blank" rel="noopener">打开</a>
@@ -190,7 +230,10 @@ onMounted(load)
           </template>
           <template v-else>
             <button v-if="session.isAdmin" class="btn btn-primary btn-sm"
-                    :disabled="busy === s.id" @click="openInstall(s)">安装</button>
+                    :disabled="busy === s.id || !!activeTasks[s.id]"
+                    @click="openInstall(s)">
+              {{ activeTasks[s.id] ? '安装中…' : '安装' }}
+            </button>
             <span v-else class="svc-hint faint">仅管理员可安装</span>
           </template>
         </footer>
@@ -322,6 +365,10 @@ onMounted(load)
 .svc-run { display: flex; align-items: center; gap: 8px; flex-wrap: wrap; }
 .svc-hint { font-size: 11.5px; color: var(--ink-2); }
 .svc-perf { font-size: 11.5px; color: var(--accent); }
+
+.svc-progress { display: flex; flex-direction: column; gap: 5px; }
+.pbar { height: 4px; border-radius: 999px; background: #e8e4d8; overflow: hidden; }
+.pbar i { display: block; height: 100%; background: var(--accent); transition: width .4s var(--ease); }
 
 .svc-actions { display: flex; gap: 8px; flex-wrap: wrap; margin-top: auto; padding-top: 4px; }
 .svc-actions .btn { flex: 1; justify-content: center; min-width: 96px; }

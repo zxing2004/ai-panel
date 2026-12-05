@@ -37,3 +37,18 @@ def light_migrate(bind) -> None:
     if "role" not in cols:
         with bind.begin() as conn:
             conn.execute(text("ALTER TABLE users ADD COLUMN role VARCHAR(16) NOT NULL DEFAULT 'admin'"))
+
+    # 已安装服务：版本与更新相关列
+    if "installed_services" in insp.get_table_names():
+        have = {c["name"] for c in insp.get_columns("installed_services")}
+        additions = {
+            "installed_version": "VARCHAR(64) DEFAULT ''",
+            "latest_version": "VARCHAR(64) DEFAULT ''",
+            "update_available": "VARCHAR(8) DEFAULT 'false'",
+            "update_checked_at": "DATETIME",
+            "auto_upgrade": "VARCHAR(8) DEFAULT 'false'",
+        }
+        with bind.begin() as conn:
+            for col, ddl in additions.items():
+                if col not in have:
+                    conn.execute(text(f"ALTER TABLE installed_services ADD COLUMN {col} {ddl}"))

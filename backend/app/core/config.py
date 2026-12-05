@@ -46,6 +46,10 @@ class Settings(BaseSettings):
     # 选源结果缓存时长（秒），避免每次安装都重新探测
     source_cache_ttl: int = 600
 
+    # —— 更新检查 ——
+    update_check_interval_minutes: int = 360   # 后台检查周期
+    auto_upgrade: bool = False                 # 全局开关：是否允许按服务配置自动升级
+
     # —— 自检与修复 ——
     health_interval_minutes: int = 5
     auto_repair: bool = False

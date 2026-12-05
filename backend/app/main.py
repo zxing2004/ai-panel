@@ -14,7 +14,7 @@ from fastapi.responses import FileResponse, JSONResponse
 from fastapi.staticfiles import StaticFiles
 
 from .api import (auth, discovery, docker, environment, health as health_api,
-                  services, sources, system, tuning)
+                  services, sources, system, tuning, updates)
 from .core.config import settings
 from .core.database import Base, SessionLocal, engine, light_migrate
 
@@ -32,6 +32,16 @@ def _health_scheduler() -> None:
             pass
         finally:
             db.close()
+
+
+def _auto_upgrade_scheduler() -> None:
+    """周期性检查更新；开启自动升级时按服务配置执行。"""
+    interval = max(5, settings.update_check_interval_minutes) * 60
+    while not _scheduler_stop.wait(interval):
+        try:
+            updates.run_periodic(auto=settings.auto_upgrade)
+        except Exception:
+            pass
 
 
 @asynccontextmanager
@@ -58,6 +68,8 @@ async def lifespan(app: FastAPI):
 
     threading.Thread(target=_health_scheduler, daemon=True,
                      name="health-scheduler").start()
+    threading.Thread(target=_auto_upgrade_scheduler, daemon=True,
+                     name="upgrade-scheduler").start()
     yield
     _scheduler_stop.set()
 
@@ -86,6 +98,7 @@ app.include_router(discovery.router)
 app.include_router(tuning.router)
 app.include_router(environment.router)
 app.include_router(sources.router)
+app.include_router(updates.router)
 
 
 @app.exception_handler(PermissionError)

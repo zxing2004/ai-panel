@@ -23,6 +23,13 @@ class InstalledService(Base):
     enabled = Column(String(8), default="false")      # 开机自启
     installed_at = Column(DateTime, default=_now)
 
+    # —— 版本与更新 ——
+    installed_version = Column(String(64), default="")   # 安装时记录的版本标识
+    latest_version = Column(String(64), default="")      # 最近一次检查到的可用版本
+    update_available = Column(String(8), default="false")
+    update_checked_at = Column(DateTime, nullable=True)
+    auto_upgrade = Column(String(8), default="false")    # 仅对 supported 且开启的服务自动升级
+
     def to_dict(self) -> dict:
         return {
             "service_id": self.service_id,
@@ -33,4 +40,10 @@ class InstalledService(Base):
             "port": self.port,
             "enabled": self.enabled,
             "installed_at": self.installed_at.isoformat() if self.installed_at else None,
+            "installed_version": self.installed_version or "",
+            "latest_version": self.latest_version or "",
+            "update_available": (self.update_available or "false") == "true",
+            "update_checked_at": (self.update_checked_at.isoformat()
+                                  if self.update_checked_at else None),
+            "auto_upgrade": (self.auto_upgrade or "false") == "true",
         }

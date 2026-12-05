@@ -19,7 +19,7 @@ from ..core.database import SessionLocal, get_db
 from ..models.installed import InstalledService
 from ..models.task import Task
 from ..models.user import User
-from ..services import installer, systemd
+from ..services import installer, systemd, updater
 from ..services.installer import LIBRARY_ONLY
 from ..services.assessment import Catalog, evaluate
 from ..services.runner import runner
@@ -224,7 +224,10 @@ def install_service(service_id: str, body: InstallIn, db: Session = Depends(get_
                 port=int(svc.get("port") or 0),
                 enabled="true" if meta.get("unit_name") else "false",
             ))
-            db2.commit()
+            rec = db2.query(InstalledService).filter_by(service_id=service_id).first()
+            if rec:
+                rec.installed_version = updater.seed_version(rec, svc)
+                db2.commit()
             if meta.get("library_only"):
                 msg = "依赖已装入虚拟环境（库/工具类，无独立服务进程）"
             elif meta.get("unit_name"):

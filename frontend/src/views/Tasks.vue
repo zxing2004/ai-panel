@@ -1,4 +1,5 @@
 <script setup>
+const ACTION_LABEL = { install: '安装', uninstall: '卸载', upgrade: '升级' }
 import { computed, onBeforeUnmount, onMounted, ref, watch } from 'vue'
 import { api } from '../api'
 
@@ -105,7 +106,7 @@ watch(selected, () => { /* 切换时重开滚动 */ })
           <tbody>
             <tr v-for="t in tasks" :key="t.id" class="row-task"
                 :class="{ on: selected && selected.id === t.id }" @click="openTask(t)">
-              <td class="mono">{{ t.action }}</td>
+              <td>{{ ACTION_LABEL[t.action] || t.action }}</td>
               <td>{{ t.service_id }}</td>
               <td class="faint">{{ t.method }}</td>
               <td><span class="badge" :class="statusClass(t.status)">{{ statusLabel(t.status) }}</span></td>
@@ -121,7 +122,7 @@ watch(selected, () => { /* 切换时重开滚动 */ })
         <template v-else>
           <div class="between head">
             <div>
-              <h3>{{ selected.action }} · {{ selected.service_id }}</h3>
+              <h3>{{ ACTION_LABEL[selected.action] || selected.action }} · {{ selected.service_id }}</h3>
               <p class="faint tiny">{{ selected.message }}</p>
             </div>
             <span class="badge" :class="statusClass(selected.status)">{{ statusLabel(selected.status) }}</span>
